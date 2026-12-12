@@ -8,6 +8,12 @@ body {
   background-color: rgb(81, 141, 99);
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;

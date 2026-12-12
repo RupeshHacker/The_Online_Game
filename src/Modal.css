@@ -1,25 +1,148 @@
-.modal {
-    display: none; 
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-color: rgba(221, 236, 9, 0.5);
-    z-index: 1;
+.game-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.game-modal--open {
+  display: flex;
+}
+
+.game-modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 16, 29, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.game-modal__dialog {
+  position: relative;
+  width: min(420px, 100%);
+  animation: game-modal-enter 180ms ease-out;
+}
+
+.game-modal__card {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  color: #172033;
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 24px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+  padding: 34px 28px 28px;
+}
+
+.game-modal__card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7px;
+  background: linear-gradient(90deg, #4f46e5, #22c55e);
+}
+
+.game-modal__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef2f7;
+  color: #526071;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.game-modal__icon {
+  width: 72px;
+  height: 72px;
+  margin: 4px auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 38px;
+  box-shadow: 0 10px 24px rgba(180, 83, 9, 0.14);
+}
+
+.game-modal__icon--draw {
+  background: #e0e7ff;
+  color: #4338ca;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.game-modal__eyebrow {
+  margin: 0 0 4px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.game-modal h2 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.modal-body p {
+  margin: 12px 0 24px;
+  color: #64748b;
+  font-size: 16px;
+}
+
+.modal-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.game-modal__button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.game-modal__button--secondary {
+  color: #475569;
+  background: #eef2f7;
+}
+
+.game-modal__button--primary {
+  color: #ffffff;
+  background: #4f46e5;
+  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.25);
+}
+
+@keyframes game-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
   }
-  
-  .modal-dialog-centered {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    background-color: rgb(150, 53, 53);
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
-  
-  .modal-content {
-    background-color: rgb(150, 53, 53);
-    padding: 20px;
-    border-radius: 5px;
+}
+
+@media (max-width: 480px) {
+  .game-modal__card {
+    padding: 30px 20px 20px;
   }
-  
+
+  .modal-footer {
+    grid-template-columns: 1fr;
+  }
+}

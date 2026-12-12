@@ -6,28 +6,41 @@
   margin-bottom: 10px;
 }
 .square {
-  width: 60px;
-  height: 60px;
-  font-size: 24px;
+  width: clamp(82px, 19vw, 112px);
+  height: clamp(82px, 19vw, 112px);
+  font-size: clamp(44px, 10vw, 64px);
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #999;
+  border: 0;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #94a3b8;
   cursor: pointer;
-  transition: background-color 0.3s;
+  transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
 
-.square:hover {
-  background-color: #f0f0f0;
-}
-.board {
-  display: inline-block;
-  border: solid 3px #999;
+.square:not(:disabled):hover {
+  transform: translateY(-3px);
+  background: #ffffff;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.18);
 }
 
-.board-row {
-  display: flex;
+.square:disabled {
+  cursor: default;
 }
+
+.square--x {
+  color: #4f46e5;
+  background: #eef2ff;
+}
+
+.square--o {
+  color: #ef4444;
+  background: #fff1f2;
+}
+
 .reset-button {
   background-color: #0074e4; 
   color: white; 

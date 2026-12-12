@@ -1,75 +1,336 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { get, onValue, ref, runTransaction, set } from 'firebase/database';
 import Square from './Square';
 import CustomModal from './Modal';
+import { database, isFirebaseConfigured } from './firebase';
 import './GameBoard.css';
 
 const GameBoard = () => {
   const initialSquares = Array(9).fill(null);
-  const [squares, setSquares] = useState(initialSquares);
-  const [xIsNext, setXIsNext] = useState(true);
+  const [roomCode, setRoomCode] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [room, setRoom] = useState(null);
+  const [playerId, setPlayerId] = useState('');
+  const [playerSymbol, setPlayerSymbol] = useState(null);
+  const [error, setError] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+  const [isJoining, setIsJoining] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [showModal, setShowModal] = useState(false);
-  const [winner, setWinner] = useState(null);
 
-  const handleClick = (index) => {
-    if (squares[index] || winner) {
+  useEffect(() => {
+    const id = typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    setPlayerId(id);
+  }, []);
+
+  useEffect(() => {
+    if (!roomCode || !database) return undefined;
+    const roomRef = ref(database, `rooms/${roomCode}`);
+    return onValue(roomRef, (snapshot) => {
+      setRoom(snapshot.val());
+    });
+  }, [roomCode]);
+
+  useEffect(() => {
+    if (!room || !playerId) return;
+    if (room.players?.X === playerId) setPlayerSymbol('X');
+    else if (room.players?.O === playerId) setPlayerSymbol('O');
+    else setPlayerSymbol(null);
+  }, [room, playerId]);
+
+  useEffect(() => {
+    if (!room) {
+      setShowModal(false);
       return;
     }
-    const newSquares = squares.slice();
-    newSquares[index] = xIsNext ? 'X' : 'O';
-    setSquares(newSquares);
-    setXIsNext(!xIsNext);
+    setShowModal(Boolean(room.winner));
+  }, [room]);
+
+  const makeRoomCode = () => {
+    const characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+      code += characters[Math.floor(Math.random() * characters.length)];
+    }
+    return code;
   };
 
-  const handleReset = () => {
+  const withTimeout = (operation, milliseconds = 8000) => new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('Firebase did not respond within 8 seconds')),
+      milliseconds
+    );
+    operation.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+
+  const checkDatabaseEndpoint = async () => {
+    const databaseUrl = process.env.REACT_APP_FIREBASE_DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('Database URL is missing from .env.local');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(`${databaseUrl.replace(/\/$/, '')}/.json`, {
+        signal: controller.signal,
+      });
+      if (response.status === 404) {
+        throw new Error('Realtime Database instance not found. Create/enable it in Firebase Console.');
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw new Error(
+          'Database rules denied access. In Firebase Console, open Realtime Database > Rules and allow read/write for development.'
+        );
+      }
+      if (!response.ok) {
+        throw new Error(`Database returned HTTP ${response.status}`);
+      }
+    } catch (checkError) {
+      if (checkError.name === 'AbortError') {
+        throw new Error('Could not reach Firebase Realtime Database');
+      }
+      throw checkError;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const createRoom = async () => {
+    if (isCreating) return;
+    setError('');
+    if (!isFirebaseConfigured || !database) {
+      setError('Firebase is not configured. Add your values to .env.local.');
+      return;
+    }
+    if (!playerId) {
+      setError('Preparing player identity. Please try again.');
+      return;
+    }
+    setIsCreating(true);
+    const code = makeRoomCode();
+    try {
+      await checkDatabaseEndpoint();
+      await withTimeout(set(ref(database, `rooms/${code}`), {
+        board: initialSquares,
+        xIsNext: true,
+        winner: null,
+        createdAt: Date.now(),
+        players: { X: playerId, O: null },
+      }));
+      setPlayerSymbol('X');
+      setRoomCode(code);
+    } catch (createError) {
+      setError(`Could not create room: ${createError.message || 'Check Firebase Realtime Database settings.'}`);
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const joinRoom = async () => {
+    if (isJoining) return;
+    setError('');
+    if (!isFirebaseConfigured || !database) {
+      setError('Firebase is not configured. Add your values to .env.local.');
+      return;
+    }
+    if (!playerId) {
+      setError('Preparing player identity. Please try again.');
+      return;
+    }
+    const code = joinCode.trim().toUpperCase();
+    if (!code) {
+      setError('Enter a room code.');
+      return;
+    }
+    setIsJoining(true);
+    try {
+      await checkDatabaseEndpoint();
+      const roomRef = ref(database, `rooms/${code}`);
+      const snapshot = await withTimeout(get(roomRef));
+      if (!snapshot.exists()) {
+        setError('Room not found.');
+        return;
+      }
+      const current = snapshot.val();
+      if (current.players?.X === playerId) {
+        setPlayerSymbol('X');
+        setRoomCode(code);
+        return;
+      }
+      if (current.players?.O === playerId) {
+        setPlayerSymbol('O');
+        setRoomCode(code);
+        return;
+      }
+      const joinResult = await withTimeout(runTransaction(
+        ref(database, `rooms/${code}/players`),
+        (currentPlayers) => {
+          if (!currentPlayers) return currentPlayers;
+          if (!currentPlayers.O || currentPlayers.O === playerId) {
+            currentPlayers.O = playerId;
+            return currentPlayers;
+          }
+          return undefined;
+        }
+      ));
+      if (!joinResult.committed) {
+        setError('This room already has two players.');
+        return;
+      }
+      setPlayerSymbol('O');
+      setRoomCode(code);
+    } catch (joinError) {
+      setError(`Could not join room: ${joinError.message || 'Check Firebase Realtime Database settings.'}`);
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
+  const handleClick = (index) => {
+    const assignedSymbol = room?.players?.X === playerId
+      ? 'X'
+      : room?.players?.O === playerId
+        ? 'O'
+        : null;
+    if (!roomCode || !assignedSymbol) return;
+    if (!room?.players?.X || !room?.players?.O) return;
+
+    runTransaction(ref(database, `rooms/${roomCode}`), (currentRoom) => {
+      if (!currentRoom) return currentRoom;
+      const board = normalizeBoard(currentRoom.board);
+      const isMyTurn = (currentRoom.xIsNext ? 'X' : 'O') === assignedSymbol;
+      if (!isMyTurn || board[index] || currentRoom.winner) return currentRoom;
+      board[index] = assignedSymbol;
+      currentRoom.winner = getGameResult(board);
+      currentRoom.xIsNext = !currentRoom.xIsNext;
+      currentRoom.board = board;
+      return currentRoom;
+    });
+  };
+
+  const handleReset = async () => {
+    if (isResetting) return;
     setShowModal(false);
-    setSquares(initialSquares);
-    setXIsNext(true);
-    setWinner(null);
+    if (!roomCode) return;
+    setIsResetting(true);
+    try {
+      await withTimeout(set(ref(database, `rooms/${roomCode}/board`), initialSquares));
+      await withTimeout(set(ref(database, `rooms/${roomCode}/xIsNext`), true));
+      await withTimeout(set(ref(database, `rooms/${roomCode}/winner`), null));
+      setRoom((currentRoom) => currentRoom ? {
+        ...currentRoom,
+        board: initialSquares,
+        xIsNext: true,
+        winner: null,
+      } : currentRoom);
+    } catch (resetError) {
+      setError(`Could not restart game: ${resetError.message || 'Please try again.'}`);
+    } finally {
+      setIsResetting(false);
+    }
   };
 
-  const isBoardFull = () => {
-    return squares.every((square) => square !== null);
+  const leaveRoom = () => {
+    setRoomCode('');
+    setRoom(null);
+    setPlayerSymbol(null);
+    setJoinCode('');
+    setError('');
   };
 
-  const renderSquare = (index) => {
-    return <Square value={squares[index]} onClick={() => handleClick(index)} />;
-  };
-
- useEffect(() => {
-  const newWinner = calculateWinner(squares);
-  if (newWinner) {
-    setWinner(newWinner);
-    setShowModal(true);
-  } else if (isBoardFull()) {
-    setWinner('Draw');
-    setShowModal(true);
+  if (!roomCode) {
+    return (
+      <div className="room-lobby">
+        <h1>Tic-Tac-Toe</h1>
+        <button type="button" onClick={createRoom} disabled={isCreating || isJoining}>
+          {isCreating ? 'Creating room...' : 'Create room'}
+        </button>
+        <div className="join-room">
+          <input
+            aria-label="Room code"
+            value={joinCode}
+            onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+            placeholder="Room code"
+            maxLength={6}
+          />
+          <button type="button" onClick={joinRoom} disabled={isCreating || isJoining}>
+            {isJoining ? 'Joining...' : 'Join room'}
+          </button>
+        </div>
+        {error && <p className="room-error">{error}</p>}
+      </div>
+    );
   }
-}, [squares]);
+
+  const squares = normalizeBoard(room?.board);
+  const waiting = !room?.players?.X || !room?.players?.O;
+  const currentTurn = room?.xIsNext ? 'X' : 'O';
+  const roomPlayerSymbol = room?.players?.X === playerId
+    ? 'X'
+    : room?.players?.O === playerId
+      ? 'O'
+      : null;
+  const isMyTurn = !waiting && roomPlayerSymbol === currentTurn && !room?.winner;
+  const yourSymbolText = roomPlayerSymbol ? `Player ${roomPlayerSymbol} (You)` : 'Spectator';
+
   return (
-    <div>
+    <div className="game-board">
+      <div className="room-header">
+        <strong>Room: {roomCode}</strong>
+        <span>{yourSymbolText}</span>
+        <button type="button" onClick={leaveRoom} className="leave-room-button">Leave room</button>
+      </div>
+      <div className="player-status">
+        <span className={roomPlayerSymbol === 'X' ? 'current-player' : ''}>
+          X: {room?.players?.X ? 'Connected' : 'Waiting'}
+        </span>
+        <span className={roomPlayerSymbol === 'O' ? 'current-player' : ''}>
+          O: {room?.players?.O ? 'Connected' : 'Waiting'}
+        </span>
+      </div>
       <div className="status">
-        {`Next player: ${xIsNext ? 'X' : 'O'}`}
+        {room?.winner
+          ? room.winner === 'Draw' ? 'Match is Draw' : `Winner: ${room.winner}`
+          : waiting
+            ? 'Waiting for another player...'
+            : isMyTurn
+              ? `Player ${playerSymbol} (You) — your turn`
+              : `Player ${currentTurn}'s turn`}
       </div>
       <div className="board">
         <div className="board-row">
-          {renderSquare(0)}
-          {renderSquare(1)}
-          {renderSquare(2)}
+          {[0, 1, 2].map((index) => <Square key={index} value={squares[index]} disabled={!isMyTurn || Boolean(squares[index])} onClick={() => handleClick(index)} />)}
         </div>
         <div className="board-row">
-          {renderSquare(3)}
-          {renderSquare(4)}
-          {renderSquare(5)}
+          {[3, 4, 5].map((index) => <Square key={index} value={squares[index]} disabled={!isMyTurn || Boolean(squares[index])} onClick={() => handleClick(index)} />)}
         </div>
         <div className="board-row">
-          {renderSquare(6)}
-          {renderSquare(7)}
-          {renderSquare(8)}
+          {[6, 7, 8].map((index) => <Square key={index} value={squares[index]} disabled={!isMyTurn || Boolean(squares[index])} onClick={() => handleClick(index)} />)}
         </div>
       </div>
+      {room?.winner && (
+        <div className="play-again-panel">
+          <p>{room.winner === 'Draw' ? 'The round ended in a draw.' : `Player ${room.winner} won the round.`}</p>
+          <button type="button" onClick={handleReset} disabled={isResetting}>
+            {isResetting ? 'Restarting...' : 'Play Again'}
+          </button>
+        </div>
+      )}
       <CustomModal
         show={showModal}
-        winner={winner}
+        winner={room?.winner}
         onClose={() => setShowModal(false)}
         onPlayAgain={handleReset}
       />
@@ -77,7 +338,7 @@ const GameBoard = () => {
   );
 };
 
-const calculateWinner = (squares) => {
+export const calculateWinner = (squares) => {
   const lines = [
     [0, 1, 2],
     [3, 4, 5],
@@ -95,6 +356,26 @@ const calculateWinner = (squares) => {
     }
   }
   return null;
+};
+
+export const normalizeBoard = (board) => {
+  if (Array.isArray(board)) {
+    return Array.from({ length: 9 }, (_, index) =>
+      board[index] === 'X' || board[index] === 'O' ? board[index] : null
+    );
+  }
+  if (board && typeof board === 'object') {
+    return Array.from({ length: 9 }, (_, index) =>
+      board[index] === 'X' || board[index] === 'O' ? board[index] : null
+    );
+  }
+  return Array(9).fill(null);
+};
+
+export const getGameResult = (board) => {
+  const winner = calculateWinner(board);
+  if (winner) return winner;
+  return board.every((square) => square === 'X' || square === 'O') ? 'Draw' : null;
 };
 
 export default GameBoard;

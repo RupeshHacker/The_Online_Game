@@ -1,1 +1,11 @@
 node_modules
+build
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+
+# Firebase local credentials
+.firebase
+firebase-debug.log*
