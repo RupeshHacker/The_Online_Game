@@ -19,9 +19,9 @@
     "web-vitals": "^2.1.4"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
+    "start": "node scripts/prepare-firebase-env.js start",
+    "build": "node scripts/prepare-firebase-env.js build",
+    "test": "node scripts/prepare-firebase-env.js test",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
