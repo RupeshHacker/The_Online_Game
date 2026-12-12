@@ -18,13 +18,19 @@ A real-time multiplayer Tic-Tac-Toe game with Firebase room codes.
 
 ## Local setup
 
-### 1. Install dependencies
+### 1. Use Node.js 26
+
+```bash
+nvm use
+```
+
+### 2. Install dependencies
 
 ```bash
 npm install
 ```
 
-### 2. Configure Firebase
+### 3. Configure Firebase
 
 1. Create a Firebase project.
 2. Enable Realtime Database.
@@ -41,7 +47,7 @@ REACT_APP_FIREBASE_MESSAGING_SENDER_ID=
 REACT_APP_FIREBASE_APP_ID=
 ```
 
-### 3. Start the app
+### 4. Start the app
 
 ```bash
 npm start
