@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null",
+
+        ".write": "auth != null && !data.exists() && newData.child('players/X').val() == auth.uid && !newData.child('players/O').exists() && newData.child('xIsNext').val() == true && newData.child('winner').val() == null && newData.child('createdAt').isNumber()",
+
+        "players": {
+          "X": {
+            ".validate": "newData.isString()"
+          },
+          "O": {
+            ".write": "auth != null && data.parent().child('X').exists() && !data.exists() && newData.val() == auth.uid",
+            ".validate": "newData.isString()"
+          }
+        },
+
+        "board": {
+          "$index": {
+            ".write": "auth != null && ((data.val() == null && newData.val() != null && root.child('rooms').child($roomId).child('winner').val() == null && ((root.child('rooms').child($roomId).child('xIsNext').val() == true && root.child('rooms').child($roomId).child('players/X').val() == auth.uid && newData.val() == 'X') || (root.child('rooms').child($roomId).child('xIsNext').val() == false && root.child('rooms').child($roomId).child('players/O').val() == auth.uid && newData.val() == 'O'))) || (data.val() != null && newData.val() == null && root.child('rooms').child($roomId).child('winner').val() != null && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid)))",
+            ".validate": "newData.val() == null || newData.val() == 'X' || newData.val() == 'O'"
+          }
+        },
+
+        "xIsNext": {
+          ".write": "auth != null && (((root.child('rooms').child($roomId).child('winner').val() == null && (newData.val() != data.val()) && ((data.val() == true && root.child('rooms').child($roomId).child('players/X').val() == auth.uid) || (data.val() == false && root.child('rooms').child($roomId).child('players/O').val() == auth.uid))) || (root.child('rooms').child($roomId).child('winner').val() != null && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid) && newData.val() == true))",
+          ".validate": "newData.isBoolean()"
+        },
+
+        "winner": {
+          ".write": "auth != null && (((root.child('rooms').child($roomId).child('winner').val() == null && (newData.val() == 'X' || newData.val() == 'O' || newData.val() == 'Draw')) || (root.child('rooms').child($roomId).child('winner').val() != null && newData.val() == null)) && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid))",
+          ".validate": "newData.val() == null || newData.val() == 'X' || newData.val() == 'O' || newData.val() == 'Draw'"
+        },
+
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        }
+      }
+    }
+  }
+}

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { get, onValue, ref, runTransaction, set } from 'firebase/database';
+import React, { useEffect, useRef, useState } from 'react';
+import { get, onValue, ref, set, update } from 'firebase/database';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import Square from './Square';
 import CustomModal from './Modal';
-import { database, isFirebaseConfigured } from './firebase';
+import { auth, database, isFirebaseConfigured } from './firebase';
 import './GameBoard.css';
 
 const GameBoard = () => {
@@ -17,18 +18,27 @@ const GameBoard = () => {
   const [isJoining, setIsJoining] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const resetInProgressRef = useRef(false);
 
   useEffect(() => {
-    const id = typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-    setPlayerId(id);
+    if (!auth) return undefined;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setPlayerId(user.uid);
+        return;
+      }
+      signInAnonymously(auth).catch((authError) => {
+        setError(`Authentication failed: ${authError.message}`);
+      });
+    });
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
     if (!roomCode || !database) return undefined;
     const roomRef = ref(database, `rooms/${roomCode}`);
     return onValue(roomRef, (snapshot) => {
+      if (resetInProgressRef.current) return;
       setRoom(snapshot.val());
     });
   }, [roomCode]);
@@ -74,39 +84,6 @@ const GameBoard = () => {
     );
   });
 
-  const checkDatabaseEndpoint = async () => {
-    const databaseUrl = process.env.REACT_APP_FIREBASE_DATABASE_URL;
-    if (!databaseUrl) {
-      throw new Error('Database URL is missing from .env.local');
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    try {
-      const response = await fetch(`${databaseUrl.replace(/\/$/, '')}/.json`, {
-        signal: controller.signal,
-      });
-      if (response.status === 404) {
-        throw new Error('Realtime Database instance not found. Create/enable it in Firebase Console.');
-      }
-      if (response.status === 401 || response.status === 403) {
-        throw new Error(
-          'Database rules denied access. In Firebase Console, open Realtime Database > Rules and allow read/write for development.'
-        );
-      }
-      if (!response.ok) {
-        throw new Error(`Database returned HTTP ${response.status}`);
-      }
-    } catch (checkError) {
-      if (checkError.name === 'AbortError') {
-        throw new Error('Could not reach Firebase Realtime Database');
-      }
-      throw checkError;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
   const createRoom = async () => {
     if (isCreating) return;
     setError('');
@@ -121,7 +98,6 @@ const GameBoard = () => {
     setIsCreating(true);
     const code = makeRoomCode();
     try {
-      await checkDatabaseEndpoint();
       await withTimeout(set(ref(database, `rooms/${code}`), {
         board: initialSquares,
         xIsNext: true,
@@ -156,7 +132,6 @@ const GameBoard = () => {
     }
     setIsJoining(true);
     try {
-      await checkDatabaseEndpoint();
       const roomRef = ref(database, `rooms/${code}`);
       const snapshot = await withTimeout(get(roomRef));
       if (!snapshot.exists()) {
@@ -174,21 +149,7 @@ const GameBoard = () => {
         setRoomCode(code);
         return;
       }
-      const joinResult = await withTimeout(runTransaction(
-        ref(database, `rooms/${code}/players`),
-        (currentPlayers) => {
-          if (!currentPlayers) return currentPlayers;
-          if (!currentPlayers.O || currentPlayers.O === playerId) {
-            currentPlayers.O = playerId;
-            return currentPlayers;
-          }
-          return undefined;
-        }
-      ));
-      if (!joinResult.committed) {
-        setError('This room already has two players.');
-        return;
-      }
+      await withTimeout(set(ref(database, `rooms/${code}/players/O`), playerId));
       setPlayerSymbol('O');
       setRoomCode(code);
     } catch (joinError) {
@@ -207,37 +168,41 @@ const GameBoard = () => {
     if (!roomCode || !assignedSymbol) return;
     if (!room?.players?.X || !room?.players?.O) return;
 
-    runTransaction(ref(database, `rooms/${roomCode}`), (currentRoom) => {
-      if (!currentRoom) return currentRoom;
-      const board = normalizeBoard(currentRoom.board);
-      const isMyTurn = (currentRoom.xIsNext ? 'X' : 'O') === assignedSymbol;
-      if (!isMyTurn || board[index] || currentRoom.winner) return currentRoom;
-      board[index] = assignedSymbol;
-      currentRoom.winner = getGameResult(board);
-      currentRoom.xIsNext = !currentRoom.xIsNext;
-      currentRoom.board = board;
-      return currentRoom;
+    const board = normalizeBoard(room.board);
+    if (board[index]) return;
+    board[index] = assignedSymbol;
+
+    update(ref(database), {
+      [`rooms/${roomCode}/board/${index}`]: assignedSymbol,
+      [`rooms/${roomCode}/xIsNext`]: assignedSymbol === 'O',
+      [`rooms/${roomCode}/winner`]: getGameResult(board),
+    }).catch((moveError) => {
+      setError(`Could not place move: ${moveError.message}`);
     });
   };
 
   const handleReset = async () => {
     if (isResetting) return;
+    resetInProgressRef.current = true;
     setShowModal(false);
     if (!roomCode) return;
     setIsResetting(true);
+    setRoom((currentRoom) => currentRoom ? {
+      ...currentRoom,
+      board: initialSquares,
+      xIsNext: true,
+      winner: null,
+    } : currentRoom);
     try {
-      await withTimeout(set(ref(database, `rooms/${roomCode}/board`), initialSquares));
+      for (let index = 0; index < 9; index += 1) {
+        await withTimeout(set(ref(database, `rooms/${roomCode}/board/${index}`), null));
+      }
       await withTimeout(set(ref(database, `rooms/${roomCode}/xIsNext`), true));
       await withTimeout(set(ref(database, `rooms/${roomCode}/winner`), null));
-      setRoom((currentRoom) => currentRoom ? {
-        ...currentRoom,
-        board: initialSquares,
-        xIsNext: true,
-        winner: null,
-      } : currentRoom);
     } catch (resetError) {
       setError(`Could not restart game: ${resetError.message || 'Please try again.'}`);
     } finally {
+      resetInProgressRef.current = false;
       setIsResetting(false);
     }
   };

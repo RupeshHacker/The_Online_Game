@@ -3,6 +3,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const mode = process.argv[2] || 'start';
+const forwardedArguments = process.argv.slice(3);
 
 for (const fileName of ['.env', '.env.local', '.env.development', '.env.production']) {
   const filePath = path.join(process.cwd(), fileName);
@@ -34,7 +35,7 @@ for (const [source, target] of Object.entries(mappings)) {
 }
 
 const script = path.join(process.cwd(), 'node_modules', 'react-scripts', 'scripts', `${mode}.js`);
-const result = spawnSync(process.execPath, [script], {
+const result = spawnSync(process.execPath, [script, ...forwardedArguments], {
   stdio: 'inherit',
   env: process.env,
 });
