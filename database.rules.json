@@ -26,7 +26,7 @@
         },
 
         "xIsNext": {
-          ".write": "auth != null && (((root.child('rooms').child($roomId).child('winner').val() == null && (newData.val() != data.val()) && ((data.val() == true && root.child('rooms').child($roomId).child('players/X').val() == auth.uid) || (data.val() == false && root.child('rooms').child($roomId).child('players/O').val() == auth.uid))) || (root.child('rooms').child($roomId).child('winner').val() != null && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid) && newData.val() == true))",
+          ".write": "auth != null && ((root.child('rooms').child($roomId).child('winner').val() == null && ((root.child('rooms').child($roomId).child('xIsNext').val() == true && root.child('rooms').child($roomId).child('players/X').val() == auth.uid) || (root.child('rooms').child($roomId).child('xIsNext').val() == false && root.child('rooms').child($roomId).child('players/O').val() == auth.uid))) || (root.child('rooms').child($roomId).child('winner').val() != null && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid) && newData.val() == true))",
           ".validate": "newData.isBoolean()"
         },
 
