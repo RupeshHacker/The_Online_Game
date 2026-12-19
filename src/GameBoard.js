@@ -172,11 +172,17 @@ const GameBoard = () => {
     if (board[index]) return;
     board[index] = assignedSymbol;
 
-    update(ref(database), {
+    setError('');
+    const result = getGameResult(board);
+    const updates = {
       [`rooms/${roomCode}/board/${index}`]: assignedSymbol,
       [`rooms/${roomCode}/xIsNext`]: assignedSymbol === 'O',
-      [`rooms/${roomCode}/winner`]: getGameResult(board),
-    }).catch((moveError) => {
+    };
+    if (result) {
+      updates[`rooms/${roomCode}/winner`] = result;
+    }
+
+    update(ref(database), updates).catch((moveError) => {
       setError(`Could not place move: ${moveError.message}`);
     });
   };
@@ -185,8 +191,10 @@ const GameBoard = () => {
     if (isResetting) return;
     resetInProgressRef.current = true;
     setShowModal(false);
+    setError('');
     if (!roomCode) return;
     setIsResetting(true);
+    const currentSquares = normalizeBoard(room?.board);
     setRoom((currentRoom) => currentRoom ? {
       ...currentRoom,
       board: initialSquares,
@@ -194,11 +202,16 @@ const GameBoard = () => {
       winner: null,
     } : currentRoom);
     try {
-      for (let index = 0; index < 9; index += 1) {
-        await withTimeout(set(ref(database, `rooms/${roomCode}/board/${index}`), null));
-      }
-      await withTimeout(set(ref(database, `rooms/${roomCode}/xIsNext`), true));
-      await withTimeout(set(ref(database, `rooms/${roomCode}/winner`), null));
+      const updates = {
+        [`rooms/${roomCode}/xIsNext`]: true,
+        [`rooms/${roomCode}/winner`]: null,
+      };
+      currentSquares.forEach((value, index) => {
+        if (value !== null) {
+          updates[`rooms/${roomCode}/board/${index}`] = null;
+        }
+      });
+      await withTimeout(update(ref(database), updates));
     } catch (resetError) {
       setError(`Could not restart game: ${resetError.message || 'Please try again.'}`);
     } finally {
@@ -274,6 +287,7 @@ const GameBoard = () => {
               ? `Player ${playerSymbol} (You) — your turn`
               : `Player ${currentTurn}'s turn`}
       </div>
+      {error && <p className="room-error">{error}</p>}
       <div className="board">
         <div className="board-row">
           {[0, 1, 2].map((index) => <Square key={index} value={squares[index]} disabled={!isMyTurn || Boolean(squares[index])} onClick={() => handleClick(index)} />)}
