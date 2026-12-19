@@ -102,6 +102,7 @@ const GameBoard = () => {
         board: initialSquares,
         xIsNext: true,
         startingPlayer: 'X',
+        scores: { X: 0, O: 0, Draw: 0 },
         winner: null,
         createdAt: Date.now(),
         players: { X: playerId, O: null },
@@ -180,7 +181,10 @@ const GameBoard = () => {
       [`rooms/${roomCode}/xIsNext`]: assignedSymbol === 'O',
     };
     if (result) {
+      const currentScores = room.scores || {};
+      const nextScore = (Number(currentScores[result]) || 0) + 1;
       updates[`rooms/${roomCode}/winner`] = result;
+      updates[`rooms/${roomCode}/scores/${result}`] = nextScore;
     }
 
     update(ref(database), updates).catch((moveError) => {
@@ -267,6 +271,11 @@ const GameBoard = () => {
       : null;
   const isMyTurn = !waiting && roomPlayerSymbol === currentTurn && !room?.winner;
   const yourSymbolText = roomPlayerSymbol ? `Player ${roomPlayerSymbol} (You)` : 'Spectator';
+  const scores = {
+    X: Number(room?.scores?.X) || 0,
+    O: Number(room?.scores?.O) || 0,
+    Draw: Number(room?.scores?.Draw) || 0,
+  };
 
   return (
     <div className="game-board">
@@ -282,6 +291,20 @@ const GameBoard = () => {
         <span className={roomPlayerSymbol === 'O' ? 'current-player' : ''}>
           O: {room?.players?.O ? 'Connected' : 'Waiting'}
         </span>
+      </div>
+      <div className="scoreboard" aria-label="Scoreboard">
+        <div className={`score-card${roomPlayerSymbol === 'X' ? ' score-card--active' : ''}`}>
+          <span className="score-label">Player X</span>
+          <strong className="score-value">{scores.X}</strong>
+        </div>
+        <div className="score-card score-card--draw">
+          <span className="score-label">Draws</span>
+          <strong className="score-value">{scores.Draw}</strong>
+        </div>
+        <div className={`score-card${roomPlayerSymbol === 'O' ? ' score-card--active' : ''}`}>
+          <span className="score-label">Player O</span>
+          <strong className="score-value">{scores.O}</strong>
+        </div>
       </div>
       <div className="status">
         {room?.winner

@@ -6,7 +6,7 @@
       "$roomId": {
         ".read": "auth != null",
 
-        ".write": "auth != null && !data.exists() && newData.child('players/X').val() == auth.uid && !newData.child('players/O').exists() && newData.child('xIsNext').val() == true && (!newData.child('startingPlayer').exists() || newData.child('startingPlayer').val() == 'X') && newData.child('winner').val() == null && newData.child('createdAt').isNumber()",
+        ".write": "auth != null && !data.exists() && newData.child('players/X').val() == auth.uid && !newData.child('players/O').exists() && newData.child('xIsNext').val() == true && (!newData.child('startingPlayer').exists() || newData.child('startingPlayer').val() == 'X') && (!newData.child('scores').exists() || (newData.child('scores/X').val() == 0 && newData.child('scores/O').val() == 0 && newData.child('scores/Draw').val() == 0)) && newData.child('winner').val() == null && newData.child('createdAt').isNumber()",
 
         "players": {
           "X": {
@@ -38,6 +38,13 @@
         "winner": {
           ".write": "auth != null && (((root.child('rooms').child($roomId).child('winner').val() == null && (newData.val() == 'X' || newData.val() == 'O' || newData.val() == 'Draw')) || (root.child('rooms').child($roomId).child('winner').val() != null && newData.val() == null)) && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid))",
           ".validate": "newData.val() == null || newData.val() == 'X' || newData.val() == 'O' || newData.val() == 'Draw'"
+        },
+
+        "scores": {
+          "$key": {
+            ".write": "auth != null && ($key == 'X' || $key == 'O' || $key == 'Draw') && root.child('rooms').child($roomId).child('winner').val() == null && (root.child('rooms').child($roomId).child('players/X').val() == auth.uid || root.child('rooms').child($roomId).child('players/O').val() == auth.uid) && ((data.exists() && newData.val() == data.val() + 1) || (!data.exists() && newData.val() == 1))",
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          }
         },
 
         "createdAt": {
