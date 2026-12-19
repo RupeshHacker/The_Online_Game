@@ -101,6 +101,7 @@ const GameBoard = () => {
       await withTimeout(set(ref(database, `rooms/${code}`), {
         board: initialSquares,
         xIsNext: true,
+        startingPlayer: 'X',
         winner: null,
         createdAt: Date.now(),
         players: { X: playerId, O: null },
@@ -195,15 +196,19 @@ const GameBoard = () => {
     if (!roomCode) return;
     setIsResetting(true);
     const currentSquares = normalizeBoard(room?.board);
+    const nextStartingPlayer = room?.startingPlayer === 'O' ? 'X' : 'O';
+    const nextXIsNext = nextStartingPlayer === 'X';
     setRoom((currentRoom) => currentRoom ? {
       ...currentRoom,
       board: initialSquares,
-      xIsNext: true,
+      xIsNext: nextXIsNext,
+      startingPlayer: nextStartingPlayer,
       winner: null,
     } : currentRoom);
     try {
       const updates = {
-        [`rooms/${roomCode}/xIsNext`]: true,
+        [`rooms/${roomCode}/xIsNext`]: nextXIsNext,
+        [`rooms/${roomCode}/startingPlayer`]: nextStartingPlayer,
         [`rooms/${roomCode}/winner`]: null,
       };
       currentSquares.forEach((value, index) => {
